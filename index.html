@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>نظام الأرشيف الإداري</title>
+<style>
+body { font-family: Tahoma, sans-serif; background:#f0f2f5; margin:0; padding:0; }
+header { background:#1e3a8a; color:white; padding:15px; text-align:center; font-size:24px; }
+nav { display:flex; justify-content:center; margin:10px 0; }
+nav button { margin:0 5px; padding:10px 20px; border:none; background:#3b82f6; color:white; cursor:pointer; border-radius:5px; font-size:16px; }
+nav button.active { background:#2563eb; }
+.container { padding:15px; max-width:1200px; margin:auto; }
+input, select, textarea { width:100%; padding:8px; margin:5px 0 15px 0; border-radius:5px; border:1px solid #ccc; box-sizing:border-box; }
+table { width:100%; border-collapse:collapse; margin-top:15px; }
+table, th, td { border:1px solid #ccc; }
+th, td { padding:10px; text-align:center; }
+button.action-btn { padding:5px 10px; margin:2px; border:none; border-radius:4px; cursor:pointer; }
+button.save-btn { background:#10b981; color:white; }
+button.delete-btn { background:#ef4444; color:white; }
+button.export-btn { background:#f59e0b; color:white; }
+#leaveStats { margin:10px 0; font-weight:bold; }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body>
+
+<header>📁 نظام الأرشيف الإداري</header>
+
+<nav>
+  <button class="tab-btn active" data-tab="input">إدخال البيانات</button>
+  <button class="tab-btn" data-tab="records">الأسماء المحفوظة</button>
+</nav>
+
+<div class="container">
+
+<!-- صفحة الإدخال -->
+<div id="input" class="tab-content">
+  <label>الاسم:</label>
+  <input type="text" id="name" placeholder="اسم الشخص">
+  
+  <label>نوع الإجازة:</label>
+  <select id="leaveType">
+    <option value="سنوية">سنوية</option>
+    <option value="مرضية">مرضية</option>
+    <option value="طارئة">طارئة</option>
+  </select>
+  
+  <label>نوع الوثيقة:</label>
+  <input type="text" id="documentType" placeholder="نوع الوثيقة">
+  
+  <label>رقم الجوال:</label>
+  <input type="text" id="phone" placeholder="رقم الجوال">
+  
+  <label>الوحدة:</label>
+  <select id="unit">
+    <option value="لواء">لواء</option>
+    <option value="كتيبة">كتيبة</option>
+    <option value="سرية">سرية</option>
+  </select>
+  
+  <label>رقم الوحدة:</label>
+  <input type="text" id="unitNumber" placeholder="رقم اللواء/الكتيبة/السرية">
+  
+  <label>رقم الكود:</label>
+  <input type="text" id="code" placeholder="رقم الكود">
+  
+  <label>بداية الإجازة (وقت الخروج):</label>
+  <input type="date" id="scheduledOut">
+  
+  <label>الخروج فعليًا:</label>
+  <input type="date" id="actualOut">
+  
+  <label>نهاية الإجازة (وقت العودة):</label>
+  <input type="date" id="scheduledBack">
+  
+  <label>العودة فعليًا:</label>
+  <input type="date" id="actualBack">
+  
+  <label>الملاحظات:</label>
+  <textarea id="notes" placeholder="ملاحظات"></textarea>
+  
+  <button class="action-btn save-btn" onclick="saveRecord()">حفظ</button>
+</div>
+
+<!-- صفحة الأسماء المحفوظة -->
+<div id="records" class="tab-content" style="display:none;">
+  <input type="text" id="searchInput" placeholder="بحث بالاسم أو رقم الجوال أو الكود" onkeyup="searchRecords()">
+  <p id="leaveStats"></p>
+  <table id="recordsTable">
+    <thead>
+      <tr>
+        <th>الرقم</th>
+        <th>الاسم</th>
+        <th>نوع الإجازة</th>
+        <th>الوحدة</th>
+        <th>رقم الوحدة</th>
+        <th>رقم الكود</th>
+        <th>بداية الإجازة</th>
+        <th>الخروج</th>
+        <th>نهاية الإجازة</th>
+        <th>العودة</th>
+        <th>الفارق</th>
+        <th>الحالة</th>
+        <th>ملاحظات</th>
+        <th>حذف</th>
+        <th>تقرير PDF</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+</div>
+
+<script>
+// Tabs
+const tabs = document.querySelectorAll('.tab-btn');
+const contents = document.querySelectorAll('.tab-content');
+tabs.forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    tabs.forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    contents.forEach(c=>c.style.display='none');
+    document.getElementById(btn.dataset.tab).style.display='block';
+    loadRecords();
+  });
+});
+
+// LocalStorage
+let records = JSON.parse(localStorage.getItem('records') || '[]');
+let counter = Number(localStorage.getItem('counter')||0);
+
+function saveRecord(){
+  const name = document.getElementById('name').value.trim();
+  if(!name) return alert("ادخل الاسم");
+  const record = {
+    id: ++counter,
+    name: name,
+    leaveType: document.getElementById('leaveType').value,
+    documentType: document.getElementById('documentType').value,
+    phone: document.getElementById('phone').value,
+    unit: document.getElementById('unit').value,
+    unitNumber: document.getElementById('unitNumber').value,
+    code: document.getElementById('code').value,
+    scheduledOut: document.getElementById('scheduledOut').value,
+    actualOut: document.getElementById('actualOut').value,
+    scheduledBack: document.getElementById('scheduledBack').value,
+    actualBack: document.getElementById('actualBack').value,
+    notes: document.getElementById('notes').value
+  };
+  
+  // حساب الفارق والحالة
+  const diff = calculateDiff(record.scheduledBack, record.actualBack);
+  record.diffDays = diff.days;
+  record.status = diff.status;
+  
+  records.push(record);
+  localStorage.setItem('records', JSON.stringify(records));
+  localStorage.setItem('counter', counter);
+  alert("✅ تم الحفظ");
+  clearInput();
+  loadRecords();
+}
+
+function calculateDiff(scheduled, actual){
+  if(!scheduled || !actual) return {days:0, status:"غير محدد"};
+  const diff = Math.floor((new Date(actual) - new Date(scheduled)) / (1000*60*60*24));
+  return {days: Math.abs(diff), status: diff<=0 ? "رجع في الوقت المطلوب":"تجاوز الوقت"};
+}
+
+function clearInput(){
+  document.querySelectorAll('#input input, #input textarea').forEach(i=>i.value='');
+}
+
+function loadRecords(){
+  const tbody = document.querySelector('#recordsTable tbody');
+  tbody.innerHTML = '';
+  records.forEach(r=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${r.id}</td>
+      <td>${r.name}</td>
+      <td>${r.leaveType}</td>
+      <td>${r.unit}</td>
+      <td>${r.unitNumber}</td>
+      <td>${r.code}</td>
+      <td>${r.scheduledOut}</td>
+      <td>${r.actualOut}</td>
+      <td>${r.scheduledBack}</td>
+      <td>${r.actualBack}</td>
+      <td>${r.diffDays}</td>
+      <td>${r.status}</td>
+      <td>${r.notes}</td>
+      <td><button class="action-btn delete-btn" onclick="deleteRecord(${r.id})">حذف</button></td>
+      <td><button class="action-btn export-btn" onclick="exportPDF(${r.id})">PDF</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// البحث والفلترة
+function updateStats(filtered){
+  const now = new Date();
+  const month = now.getMonth();
+  const year = now.getFullYear();
+  let monthCount = 0, yearCount = 0;
+  filtered.forEach(r=>{
+    const outDate = new Date(r.scheduledOut);
+    if(outDate.getMonth() === month && outDate.getFullYear() === year) monthCount++;
+    if(outDate.getFullYear() === year) yearCount++;
+  });
+  document.getElementById('leaveStats').innerText = 
+    `عدد الإجازات هذا الشهر: ${monthCount} | عدد الإجازات هذا العام: ${yearCount}`;
+}
+
+function searchRecords(){
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const filtered = records.filter(r=>{
+    return r.name.toLowerCase().includes(q) || r.phone.includes(q) || r.code.includes(q);
+  });
+  updateStats(filtered);
+  const tbody = document.querySelector('#recordsTable tbody');
+  tbody.innerHTML='';
+  filtered.forEach(r=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${r.id}</td>
+      <td>${r.name}</td>
+      <td>${r.leaveType}</td>
+      <td>${r.unit}</td>
+      <td>${r.unitNumber}</td>
+      <td>${r.code}</td>
+      <td>${r.scheduledOut}</td>
+      <td>${r.actualOut}</td>
+      <td>${r.scheduledBack}</td>
+      <td>${r.actualBack}</td>
+      <td>${r.diffDays}</td>
+      <td>${r.status}</td>
+      <td>${r.notes}</td>
+      <td><button class="action-btn delete-btn" onclick="deleteRecord(${r.id})">حذف</button></td>
+      <td><button class="action-btn export-btn" onclick="exportPDF(${r.id})">PDF</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function deleteRecord(id){
+  if(!confirm("هل تريد حذف هذا السجل؟")) return;
+  records = records.filter(r=>r.id!==id);
+  localStorage.setItem('records', JSON.stringify(records));
+  loadRecords();
+}
+
+// تصدير PDF
+function exportPDF(id){
+  const
